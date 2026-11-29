@@ -1,0 +1,10 @@
+pandas
+pyarrow
+scikit-learn
+scipy
+pytest
+# Colab already ships torch; these are what the LoRA path needs on top
+transformers>=4.51
+peft
+accelerate
+bitsandbytes

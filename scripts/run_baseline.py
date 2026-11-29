@@ -1,0 +1,35 @@
+"""CPU TF-IDF baseline over every fold + the locked holdout. `--pool_per_class N` adds N normalised pool rows
+per class to the training side only, a fast test of whether external data helps (train prompts stay the judge)."""
+import argparse
+
+import numpy as np
+import pandas as pd
+
+from ntl import baseline, config, cv, metrics, runs
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--name", default="tfidf")
+ap.add_argument("--pool_per_class", type=int, default=0)
+a = ap.parse_args()
+
+proc = config.path("data", "processed")
+df = pd.read_parquet(proc / "train.parquet")
+splits = cv.load(proc / "splits.json")
+pool = pd.read_parquet(proc / "pool.parquet") if a.pool_per_class else None
+if pool is not None:
+    pool = pool.groupby("y", group_keys=False).apply(lambda g: g.sample(min(a.pool_per_class, len(g)), random_state=0))
+
+for fold in [*range(len(splits["folds"])), "holdout"]:
+    tr = df[cv.train_mask(df, splits, None if fold == "holdout" else fold)]
+    va = df[cv.val_mask(df, splits, fold)]
+    xt, yt = tr.text, tr.y.to_numpy()
+    if pool is not None:
+        xt, yt = pd.concat([xt, pool.text]), np.r_[yt, pool.y.to_numpy()]
+    p = baseline.fit_predict(xt, yt, va.text)
+    runs.save_pred(a.name, fold, va.id, p)
+    print(fold, round(metrics.bal_acc(va.y, p.argmax(1)), 4))
+
+oof = runs.load_oof(a.name, df)
+res = {"oof": runs.score(df, oof, ~df.prompt_id.isin(splits["holdout"]).to_numpy()),
+       "holdout": runs.score(df, oof, df.prompt_id.isin(splits["holdout"]).to_numpy())}
+runs.log(a.name, vars(a), res)

@@ -17,7 +17,8 @@ from .config import K
 @dataclass
 class Cfg:
     model: str = "Qwen/Qwen3-1.7B"
-    max_len: int = 256          # first tokens carry most of the signal; truncation also cuts cost
+    max_len: int = 320          # ~250 words fit; longer passages keep head + tail
+    head_tok: int = 64          # tokens kept from the start when truncating; the rest come from the END (most informative region)
     layers: tuple = (-1,)       # hidden layers whose last-token state feeds the head (multi-depth pooling)
     add_eos: bool = True        # append EOS so the pooled position is well defined
     r: int = 16
@@ -33,7 +34,7 @@ class Cfg:
     load_4bit: bool = False
     grad_ckpt: bool = True
     seed: int = 0
-    save_every: int = 500
+    save_every: int = 100       # ~20 min of T4 work between Drive checkpoints
 
 
 def amp_dtype():
@@ -43,7 +44,11 @@ def amp_dtype():
 
 
 def encode(tok, texts, cfg: Cfg):
-    ids = tok(list(texts), truncation=True, max_length=cfg.max_len - cfg.add_eos, add_special_tokens=False)["input_ids"]
+    """Token ids with EOS appended. Passages longer than max_len keep their first `head_tok` and last tokens:
+    the ending is the most informative region (Every Model Leaves a Trace, 2610.28434), the start next."""
+    ids = tok(list(texts), add_special_tokens=False)["input_ids"]
+    room = cfg.max_len - int(cfg.add_eos)
+    ids = [i if len(i) <= room else i[:cfg.head_tok] + i[len(i) - (room - cfg.head_tok):] for i in ids]
     eos = tok.eos_token_id
     return [i + [eos] for i in ids] if cfg.add_eos and eos is not None else ids
 
@@ -182,7 +187,7 @@ def train(model, cfg: Cfg, ids, y, sw, pad, ckpt_dir, log=print):
         scaler.step(opt); scaler.update(); opt.zero_grad(set_to_none=True)
         step += 1
         if step % 25 == 0:
-            log(f"step {step}/{total} loss {float(ce.mean()):.3f} {toks / (time.time() - t0):.0f} tok/s")
+            log(f"step {step}/{total} loss {float(ce.detach().mean()):.3f} {toks / (time.time() - t0):.0f} tok/s")
         if step % cfg.save_every == 0 or step == total:
             save_trainable(model, os.path.join(ckpt_dir, "last_weights.pt"))
             _atomic({"opt": opt.state_dict(), "scaler": scaler.state_dict(), "step": step}, last)

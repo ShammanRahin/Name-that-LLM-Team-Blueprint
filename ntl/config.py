@@ -11,6 +11,13 @@ LABELS = [
 ]
 L2I = {l: i for i, l in enumerate(LABELS)}
 K = len(LABELS)
+# Sibling clusters where most errors live (measured confusions, project doc curve_source_confusions).
+CLUSTERS = {
+    "gemini_flash": ["gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash"],
+    "gpt_5.6": ["gpt-5.6-luna", "gpt-5.6-sol", "gpt-5.6-terra"],
+    "glm_fable": ["glm-5.3", "glm-5.3-flash", "claude-fable-5"],
+    "claude": ["claude-opus-4-6", "claude-opus-4-8", "claude-opus-5", "claude-sonnet-5"],
+}
 COMP = "name-that-llm"
 # Kaggle dataset slugs: VERIFY on first download (the notebook prints the result).
 POOL_SLUG = "crtproduction/name-that-llm-open-pool"

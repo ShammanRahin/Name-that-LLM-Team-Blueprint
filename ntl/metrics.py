@@ -3,7 +3,7 @@ priors baked into a model and through variance in rare classes, so we bootstrap 
 import numpy as np
 import pandas as pd
 
-from .config import K, LABELS
+from .config import CLUSTERS, K, L2I, LABELS
 
 
 def per_class_recall(y, pred) -> np.ndarray:
@@ -53,3 +53,27 @@ def subsample_layout(df, per_prompt: int, seed: int = 0) -> pd.DataFrame:
     """Keep `per_prompt` random rows per prompt: simulates sparse test layouts to stress test-time grouping."""
     return df.groupby("prompt_id", group_keys=False).apply(
         lambda g: g.sample(min(per_prompt, len(g)), random_state=seed))
+
+
+def cluster_report(y, pred) -> pd.DataFrame:
+    """Per sibling cluster: share of its true rows predicted inside the cluster (confusable) and exactly right."""
+    y, pred = np.asarray(y), np.asarray(pred)
+    rows = {}
+    for name, labs in CLUSTERS.items():
+        ids = [L2I[l] for l in labs]
+        m = np.isin(y, ids)
+        rows[name] = {"n": int(m.sum()), "recall": float((pred[m] == y[m]).mean()) if m.any() else np.nan,
+                      "in_cluster": float(np.isin(pred[m], ids).mean()) if m.any() else np.nan}
+    return pd.DataFrame(rows).T.round(3)
+
+
+def layout_bal_acc(y, pred, groups, per_prompt: int = 2, n: int = 200, seed: int = 0) -> dict:
+    """Balanced accuracy when only `per_prompt` random passages per prompt are kept (hidden test has 1-3 per prompt).
+    For a per-row model this equals plain BA in expectation (only its variance rises); it matters for any
+    transductive step, so every such step must be scored here."""
+    rng = np.random.default_rng(seed)
+    y, pred, groups = map(np.asarray, (y, pred, groups))
+    gid = [np.flatnonzero(groups == g) for g in np.unique(groups)]
+    out = [bal_acc(y[i], pred[i]) for i in (np.concatenate([rng.choice(g, min(per_prompt, len(g)), replace=False) for g in gid])
+                                            for _ in range(n))]
+    return {"mean": float(np.mean(out)), "std": float(np.std(out))}

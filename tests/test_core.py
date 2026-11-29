@@ -75,3 +75,39 @@ def test_batches_deterministic_and_resumable():
     a, b = batches(lens, 8, 3, 1), batches(lens, 8, 3, 1)
     assert all((x == y).all() for x, y in zip(a, b))
     assert sorted(np.concatenate(a)) == list(range(200))
+
+
+def test_cluster_report_and_layout():
+    from ntl.config import CLUSTERS, L2I
+    ids = [L2I[l] for l in CLUSTERS["gemini_flash"]]
+    y = np.array(ids * 4); pred = np.array([ids[1], ids[1], ids[2]] * 4)
+    r = metrics.cluster_report(y, pred)
+    assert r.loc["gemini_flash", "in_cluster"] == 1.0 and r.loc["gemini_flash", "recall"] == pytest.approx(2 / 3, abs=1e-3)
+    groups = np.repeat(np.arange(4), 3)
+    lay = metrics.layout_bal_acc(y, y, groups, per_prompt=2, n=20)
+    assert lay["mean"] == 1.0
+
+
+def test_ngram_member_ood():
+    from ntl import ngram
+    df = synth()
+    s = cv.make_splits(df, 5, 10)
+    tr, va = df[cv.train_mask(df, s, 0)], df[cv.val_mask(df, s, 0)]
+    ext = synth(n_prompts=30, seed=1)
+    p = ngram.fit_predict(ext.text, ext.y, tr.text, tr.y.to_numpy(), va.text)
+    assert p.shape == (len(va), K) and np.allclose(p.sum(1), 1, atol=1e-4)
+    assert metrics.bal_acc(va.y, p.argmax(1)) > 0.8
+
+
+def test_encode_keeps_head_and_tail():
+    pytest.importorskip("torch")
+    from ntl.lora import Cfg, encode
+
+    class Tok:
+        eos_token_id = 0
+        def __call__(self, texts, add_special_tokens=False):
+            return {"input_ids": [[int(t) for t in x.split()] for x in texts]}
+    cfg = Cfg(max_len=20, head_tok=5)
+    short, long = encode(Tok(), ["1 2 3", " ".join(map(str, range(1, 101)))], cfg)
+    assert short == [1, 2, 3, 0]
+    assert len(long) == 20 and long[:5] == [1, 2, 3, 4, 5] and long[-2:] == [100, 0] and long[5] == 87

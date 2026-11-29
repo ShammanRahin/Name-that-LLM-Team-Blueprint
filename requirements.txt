@@ -6,5 +6,6 @@ pytest
 # Colab already ships torch; these are what the LoRA path needs on top
 transformers>=4.51
 peft
+torchao>=0.16
 accelerate
 bitsandbytes

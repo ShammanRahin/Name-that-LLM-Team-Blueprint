@@ -1,5 +1,9 @@
 """CPU TF-IDF baseline over every fold + the locked holdout. `--pool_per_class N` adds N normalised pool rows
 per class to the training side only, a fast test of whether external data helps (train prompts stay the judge)."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 import argparse
 
 import numpy as np

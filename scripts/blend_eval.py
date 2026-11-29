@@ -1,6 +1,10 @@
 """Fit blend weights on OOF folds only, confirm on the locked holdout.   python scripts/blend_eval.py a b c
 Members saved as logits are converted to probabilities here (their temperature is fitted by the blend)."""
 import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import sys
 
 import numpy as np
 import pandas as pd

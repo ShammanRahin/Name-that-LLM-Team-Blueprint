@@ -7,6 +7,10 @@
   # final model (all non-holdout prompts); validates on the locked holdout
   python scripts/train_lora.py --name q4b_final --data train --init q4b_pool --repeat 5 --mix_pool 20000
 """
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 import argparse
 import dataclasses
 

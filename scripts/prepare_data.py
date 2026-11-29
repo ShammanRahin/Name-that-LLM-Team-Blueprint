@@ -5,6 +5,10 @@
   python scripts/prepare_data.py --train ... --pool data/raw/pool/<file>.csv --text_col text --label_col model \
       --query "model != 'kimi-k3' or gen_reasoning == 'high'"
 """
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 import argparse
 
 from ntl import config, cv, data
